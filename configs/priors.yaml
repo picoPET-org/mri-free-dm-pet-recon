@@ -1,0 +1,16 @@
+# Unconditional priors (same recipe; weights folder). Early stopping on subject54 in both; subject04 never in training.
+# prior_18subj: 18 training subjects; used for setting selection (validation) and the subject04 test sets.
+# prior_14subj: the same without subjects 05, 18, 42 and 45; used for those four unseen test subjects.
+splits:
+  val: prior_18subj.pt
+  val_lesion: prior_18subj.pt
+  dev: prior_18subj.pt
+  dev_lesion: prior_18subj.pt
+  subject05: prior_14subj.pt
+  subject05_lesion: prior_14subj.pt
+  subject18: prior_14subj.pt
+  subject18_lesion: prior_14subj.pt
+  subject42: prior_14subj.pt
+  subject42_lesion: prior_14subj.pt
+  subject45: prior_14subj.pt
+  subject45_lesion: prior_14subj.pt

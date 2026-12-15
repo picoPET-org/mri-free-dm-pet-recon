@@ -1,0 +1,21 @@
+# Validation slices: 20 evenly spaced slices (indices 2, 6, ..., 78) of the subject04 validation simulation; also for val_lesion.
+2
+6
+10
+14
+18
+22
+26
+30
+34
+38
+42
+46
+50
+54
+58
+62
+66
+70
+74
+78

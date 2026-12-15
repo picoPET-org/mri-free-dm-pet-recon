@@ -1,0 +1,4 @@
+# MAP-RDP beta searched on the validation split (20 slices, 3 realisations).
+validation: {split: val, realisations: 3, seed: 42}
+fixed: {gamma: 2.0, max_iterations: 1000, stop_tol: 1.0e-06}
+beta: [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1, 3]

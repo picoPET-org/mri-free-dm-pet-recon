@@ -1,0 +1,8 @@
+# MLEM followed by a Gaussian post-filter. Iterations x FWHM (0, 2, 4, 6, 8 mm) selected per dose on the validation
+# split (highest mean brain PSNR; ties within 0.05 dB -> smaller FWHM, then fewer iterations).
+method: mlem_filtered
+doses:
+  "2.5": {iterations: 25, fwhm_mm: 6}
+  "5": {iterations: 40, fwhm_mm: 6}
+  "10": {iterations: 50, fwhm_mm: 4}
+  "50": {iterations: 200, fwhm_mm: 4}

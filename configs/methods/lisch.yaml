@@ -1,0 +1,15 @@
+# LiSch on the unconditional prior. Settings selected per dose on the validation split with the 18-subject prior,
+# separately for one sample (K = 1) and for the mean of K = 16 samples. eta: DDIM stochasticity; delta: step size of
+# the likelihood ascent; mlem_iterations: length of the MLEM path that defines the likelihood schedule.
+method: lisch
+samples:
+  1:
+    "2.5": {num_steps: 5, mlem_iterations: 21, delta: 0.2, eta: 1.0, eps: 0.0001}
+    "5": {num_steps: 5, mlem_iterations: 21, delta: 0.2, eta: 1.0, eps: 0.0001}
+    "10": {num_steps: 5, mlem_iterations: 40, delta: 0.2, eta: 1.0, eps: 0.0001}
+    "50": {num_steps: 10, mlem_iterations: 80, delta: 0.2, eta: 1.0, eps: 0.0001}
+  16:
+    "2.5": {num_steps: 50, mlem_iterations: 15, delta: 0.2, eta: 1.0, eps: 0.0001}
+    "5": {num_steps: 25, mlem_iterations: 21, delta: 0.2, eta: 1.0, eps: 0.0001}
+    "10": {num_steps: 10, mlem_iterations: 40, delta: 0.2, eta: 1.0, eps: 0.0001}
+    "50": {num_steps: 10, mlem_iterations: 80, delta: 0.2, eta: 1.0, eps: 0.0001}

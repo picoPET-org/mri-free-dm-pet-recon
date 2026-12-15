@@ -1,0 +1,7 @@
+# MLEM from a uniform image. Iterations selected per dose on the validation split (highest mean brain PSNR).
+method: mlem
+doses:
+  "2.5": {iterations: 15}
+  "5": {iterations: 25}
+  "10": {iterations: 40}
+  "50": {iterations: 80}

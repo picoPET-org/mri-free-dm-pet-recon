@@ -1,0 +1,7 @@
+# Supervised baseline: MLEM at the dose's selected iteration count, then the dose's U-Net denoiser (weights folder).
+method: unet
+doses:
+  "2.5": {iterations: 15, weights: unet_dose2.5.pt}
+  "5": {iterations: 25, weights: unet_dose5.pt}
+  "10": {iterations: 40, weights: unet_dose10.pt}
+  "50": {iterations: 80, weights: unet_dose50.pt}

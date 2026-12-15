@@ -1,0 +1,89 @@
+"""Reconstruct a split with one method and score it.
+
+    python scripts/reconstruct.py --method lisch --samples 16 --split subject05 --dose 2.5 \
+        --data <data folder> --weights <weights folder> --out <output folder> [--slices 0 1 2] [--realisations 10]
+
+Methods: mlem, mlem_filtered, map_rdp, unet, lisch, pet_dds (settings per dose in configs/methods/<method>.yaml;
+lisch and pet_dds also per number of samples, --samples 1 or 16). The diffusion methods use the prior that
+configs/priors.yaml assigns to the split. Default slices: configs/splits/<split>.txt (all slices of the test sets,
+20 validation slices); default realisations: all stored (10 on the test sets, 5 on validation).
+
+Writes to --out: reconstruction.pt (images, reference, slices, ...), scores.csv / scores.json (per slice / summary) and
+osem_scores.csv / osem_scores.json (the stored OSEM of the same slices), run.json (command line and settings).
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+import torch
+import yaml
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO)
+from petrecon.data import dose_str, read_slices  # noqa: E402
+from petrecon.reconstruct import CLASSICAL, DIFFUSION, reconstruct_classical, reconstruct_diffusion  # noqa: E402
+from petrecon.scoring import score_result, write_scores  # noqa: E402
+
+
+def settings_for(method, dose, samples):
+    cfg = yaml.safe_load(open(os.path.join(REPO, "configs", "methods", f"{method}.yaml")))
+    table = cfg["samples"][samples] if method in DIFFUSION else cfg["doses"]
+    return dict(table[dose_str(dose)])
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--method", required=True, choices=CLASSICAL + DIFFUSION)
+    p.add_argument("--samples", type=int, default=1, help="lisch / pet_dds: samples per realisation (1 or 16)")
+    p.add_argument("--split", required=True)
+    p.add_argument("--dose", type=float, required=True, choices=(2.5, 5.0, 10.0, 50.0))
+    p.add_argument("--data", required=True, help="data folder (clean/, noisy/)")
+    p.add_argument("--weights", required=True, help="folder with the prior and U-Net files")
+    p.add_argument("--out", required=True)
+    p.add_argument("--slices", type=int, nargs="+", help="slice indices (default: configs/splits/<split>.txt)")
+    p.add_argument("--realisations", type=int, help="noise realisations per slice (default: all stored)")
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--device", default="cuda")
+    a = p.parse_args()
+
+    base = a.split[:-len("_lesion")] if a.split.endswith("_lesion") else a.split
+    slices = a.slices or read_slices(os.path.join(REPO, "configs", "splits", f"{base}.txt"))
+    settings = settings_for(a.method, a.dose, a.samples)
+    os.makedirs(a.out, exist_ok=True)
+    if a.method in DIFFUSION:
+        prior = yaml.safe_load(open(os.path.join(REPO, "configs", "priors.yaml")))["splits"][a.split]
+        settings["prior"] = prior
+        result = reconstruct_diffusion(a.method, settings, os.path.join(a.weights, prior), a.data, a.split, a.dose,
+                                       slices, num_samples=a.samples, num_realisations=a.realisations, seed=a.seed,
+                                       device=a.device)
+    else:
+        denoiser = None
+        if a.method == "unet":
+            from petrecon.denoiser import load_denoiser
+            denoiser, meta = load_denoiser(os.path.join(a.weights, settings["weights"]), a.device)
+            assert (float(meta["dose"]), int(meta["num_iterations"])) == (a.dose, settings["iterations"]), meta
+        result = reconstruct_classical(a.method, settings, a.data, a.split, a.dose, slices, a.realisations, a.device,
+                                       denoiser)
+    result.update({"split": a.split, "dose": a.dose})
+    torch.save(result, os.path.join(a.out, "reconstruction.pt"))
+    scores = score_result(result, a.split, a.dose, a.data)
+    meta = {"method": result["method"], "samples": a.samples, "split": a.split, "dose": a.dose, "slices": slices}
+    write_scores(scores["per_slice"], scores["summary"], os.path.join(a.out, "scores.csv"),
+                 os.path.join(a.out, "scores.json"), meta)
+    write_scores(scores["per_slice_osem"], scores["summary_osem"], os.path.join(a.out, "osem_scores.csv"),
+                 os.path.join(a.out, "osem_scores.json"), {**meta, "method": "OSEM (stored, 1 iteration, 34 subsets)"})
+    try:
+        commit = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        commit = None
+    json.dump({"argv": sys.argv, "settings": settings, "commit": commit, "gpu": result["gpu"],
+               "torch": torch.__version__}, open(os.path.join(a.out, "run.json"), "w"), indent=2)
+    s = scores["summary"]
+    print(f"{result['method']} (K = {a.samples}), {a.split}, {a.dose:g} %: brain PSNR {s['psnr_brain']['mean']:.2f} dB, "
+          f"brain SSIM {s['ssim_brain']['mean']:.3f} ({s['n_slices']} slices x {s['n_realisations']} realisations)")
+
+
+if __name__ == "__main__":
+    main()

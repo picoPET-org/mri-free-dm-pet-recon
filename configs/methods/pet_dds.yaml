@@ -1,0 +1,15 @@
+# PET-DDS on the unconditional prior: data consistency maximises PLL(x) - beta/2 ||x - x0||^2 for num_epochs
+# iterations, by MAP-EM (anchor_em) or a preconditioned gradient step (anchor). Settings selected per dose on the
+# validation split with the 18-subject prior, separately for one sample (K = 1) and for the mean of K = 16 samples.
+method: pet_dds
+samples:
+  1:
+    "2.5": {num_steps: 25, projection: anchor_em, num_epochs: 20, beta: 0.316, eta: 0.1, eps: 0.1}
+    "5": {num_steps: 25, projection: anchor, num_epochs: 20, beta: 0.1, eta: 0.1, eps: 0.1}
+    "10": {num_steps: 25, projection: anchor, num_epochs: 20, beta: 0.0316, eta: 0.1, eps: 0.1}
+    "50": {num_steps: 50, projection: anchor, num_epochs: 20, beta: 0.00316, eta: 0.1, eps: 0.1}
+  16:
+    "2.5": {num_steps: 25, projection: anchor_em, num_epochs: 20, beta: 0.316, eta: 0.1, eps: 0.1}
+    "5": {num_steps: 25, projection: anchor_em, num_epochs: 20, beta: 0.1, eta: 0.1, eps: 0.1}
+    "10": {num_steps: 25, projection: anchor_em, num_epochs: 20, beta: 0.0316, eta: 0.1, eps: 0.1}
+    "50": {num_steps: 50, projection: anchor_em, num_epochs: 20, beta: 0.00316, eta: 0.1, eps: 0.1}

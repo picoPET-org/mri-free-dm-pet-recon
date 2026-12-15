@@ -1,0 +1,9 @@
+# MAP reconstruction with the relative difference prior (edge parameter gamma = 2), started from the stored OSEM:
+# preconditioned gradient ascent, at most max_iterations, stopped when the squared change of the objective < stop_tol.
+# beta selected per dose on the validation split (highest mean brain PSNR).
+method: map_rdp
+doses:
+  "2.5": {beta: 0.1, gamma: 2.0, max_iterations: 1000, stop_tol: 1.0e-6}
+  "5": {beta: 0.1, gamma: 2.0, max_iterations: 1000, stop_tol: 1.0e-6}
+  "10": {beta: 0.03, gamma: 2.0, max_iterations: 1000, stop_tol: 1.0e-6}
+  "50": {beta: 0.01, gamma: 2.0, max_iterations: 1000, stop_tol: 1.0e-6}
