@@ -1,0 +1,50 @@
+# Runs behind the paper's figures and quoted numbers beyond the test runs (scripts/run_experiment.py).
+# Each entry expands to one scripts/reconstruct.py call per dose and number of samples. settings_from: 1 = the settings
+# selected for one sample, 16 = for the mean of 16 (configs/methods); set: settings changed; grid: settings varied
+# (all combinations). Validation entries use 20 slices x 3 realisations and seed 42, like setting selection.
+
+k_curves:
+  description: Validation brain PSNR against the number of samples K, at the settings selected for K = 1 and K = 16
+  split: val
+  realisations: 3
+  prior: prior_18subj.pt
+  runs:
+    - {method: lisch, settings_from: 1, doses: [2.5, 5, 10, 50], samples: [1, 4, 8, 16]}
+    - {method: lisch, settings_from: 16, doses: [2.5, 5, 10], samples: [4, 8, 16]}
+    - {method: lisch, settings_from: 16, doses: [50], samples: [1, 4, 8, 16]}
+    - {method: pet_dds, settings_from: 1, doses: [2.5], samples: [1, 4, 8, 16]}
+    - {method: pet_dds, settings_from: 1, doses: [5, 10, 50], samples: [1, 8]}
+    - {method: pet_dds, settings_from: 16, doses: [2.5, 5, 10, 50], samples: [1, 4, 8, 16]}
+
+calibration_14subj:
+  description: Validation runs with the 14-subject prior, to calibrate the uncertainty of the unseen-subject runs
+  split: val
+  realisations: 3
+  prior: prior_14subj.pt
+  runs:
+    - {method: lisch, settings_from: 16, doses: [2.5, 5, 10, 50], samples: [16]}
+    - {method: pet_dds, settings_from: 16, doses: [2.5, 5, 10, 50], samples: [16]}
+    - {method: pet_dds, settings_from: 16, doses: [2.5, 5, 10], samples: [16], set: {num_steps: 50}}
+
+long_chain:
+  description: PET-DDS mean of 16 with T = 50 steps instead of 25 on the lesion test sets (all slices and realisations)
+  splits: [dev_lesion, subject05_lesion, subject18_lesion, subject42_lesion, subject45_lesion]
+  runs:
+    - {method: pet_dds, settings_from: 16, doses: [2.5, 5, 10], samples: [16], set: {num_steps: 50}}
+
+lesion_sweep:
+  description: Lesion contrast against brain PSNR on the validation lesion set, means of 8 samples over a settings grid
+  split: val_lesion
+  realisations: 3
+  prior: prior_18subj.pt
+  runs:
+    - {method: lisch, settings_from: 16, doses: [2.5, 5, 10, 50], samples: [8],
+       grid: {mlem_iterations: [10, 15, 21, 40, 80], num_steps: [5, 10, 25, 50, 100]}}
+    - {method: pet_dds, settings_from: 16, doses: [2.5], samples: [8],
+       grid: {beta: [0.0316, 0.0999, 0.316, 0.999, 3.16], num_steps: [25, 50, 100]}}
+    - {method: pet_dds, settings_from: 16, doses: [5], samples: [8],
+       grid: {beta: [0.01, 0.0316, 0.1, 0.316, 1.0], num_steps: [25, 50, 100]}}
+    - {method: pet_dds, settings_from: 16, doses: [10], samples: [8],
+       grid: {beta: [0.00316, 0.00999, 0.0316, 0.0999, 0.316], num_steps: [25, 50, 100]}}
+    - {method: pet_dds, settings_from: 16, doses: [50], samples: [8],
+       grid: {beta: [0.000316, 0.000999, 0.00316, 0.00999, 0.0316], num_steps: [25, 50, 100]}}

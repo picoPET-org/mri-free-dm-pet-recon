@@ -5,7 +5,9 @@
 
 Methods: mlem, mlem_filtered, map_rdp, unet, lisch, pet_dds (settings per dose in configs/methods/<method>.yaml;
 lisch and pet_dds also per number of samples, --samples 1 or 16). The diffusion methods use the prior that
-configs/priors.yaml assigns to the split. Default slices: configs/splits/<split>.txt (all slices of the test sets,
+configs/priors.yaml assigns to the split. For other runs (scripts/run_experiment.py): --settings-from 1 / 16 takes the
+diffusion settings of one sample / the mean of 16 with any --samples, --set key=value overrides a setting, --prior
+another prior file. Default slices: configs/splits/<split>.txt (all slices of the test sets,
 20 validation slices); default realisations: all stored (10 on the test sets, 5 on validation).
 
 Writes to --out: reconstruction.pt (images, reference, slices, ...), scores.csv / scores.json (per slice / summary) and
@@ -44,16 +46,28 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--slices", type=int, nargs="+", help="slice indices (default: configs/splits/<split>.txt)")
     p.add_argument("--realisations", type=int, help="noise realisations per slice (default: all stored)")
+    p.add_argument("--settings-from", type=int, choices=(1, 16), help="lisch / pet_dds: settings of K = 1 or 16 "
+                   "(default: --samples, which must then be 1 or 16)")
+    p.add_argument("--set", nargs="+", default=[], metavar="KEY=VALUE", help="override settings")
+    p.add_argument("--prior", help="prior file in --weights (default: configs/priors.yaml)")
+    p.add_argument("--experiment", help="label stored in run.json")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--device", default="cuda")
     a = p.parse_args()
 
     base = a.split[:-len("_lesion")] if a.split.endswith("_lesion") else a.split
     slices = a.slices or read_slices(os.path.join(REPO, "configs", "splits", f"{base}.txt"))
-    settings = settings_for(a.method, a.dose, a.samples)
+    settings_from = a.settings_from or (a.samples if a.method in DIFFUSION else 1)
+    assert settings_from in (1, 16), "--samples other than 1 or 16 needs --settings-from"
+    settings = settings_for(a.method, a.dose, settings_from)
+    for kv in a.set:
+        k, v = kv.split("=", 1)
+        assert k in settings, f"unknown setting {k} (settings: {sorted(settings)})"
+        settings[k] = type(settings[k])(v) if not isinstance(settings[k], bool) else v.lower() == "true"
     os.makedirs(a.out, exist_ok=True)
+    prior = None
     if a.method in DIFFUSION:
-        prior = yaml.safe_load(open(os.path.join(REPO, "configs", "priors.yaml")))["splits"][a.split]
+        prior = a.prior or yaml.safe_load(open(os.path.join(REPO, "configs", "priors.yaml")))["splits"][a.split]
         settings["prior"] = prior
         result = reconstruct_diffusion(a.method, settings, os.path.join(a.weights, prior), a.data, a.split, a.dose,
                                        slices, num_samples=a.samples, num_realisations=a.realisations, seed=a.seed,
@@ -78,8 +92,10 @@ def main():
         commit = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     except OSError:
         commit = None
-    json.dump({"argv": sys.argv, "settings": settings, "commit": commit, "gpu": result["gpu"],
-               "torch": torch.__version__}, open(os.path.join(a.out, "run.json"), "w"), indent=2)
+    json.dump({"method": a.method, "samples": a.samples, "settings_from": settings_from, "split": a.split,
+               "dose": a.dose, "prior": prior, "realisations": int(result["images"].shape[1]), "seed": a.seed,
+               "experiment": a.experiment, "settings": settings, "argv": sys.argv, "commit": commit,
+               "gpu": result["gpu"], "torch": torch.__version__}, open(os.path.join(a.out, "run.json"), "w"), indent=2)
     s = scores["summary"]
     print(f"{result['method']} (K = {a.samples}), {a.split}, {a.dose:g} %: brain PSNR {s['psnr_brain']['mean']:.2f} dB, "
           f"brain SSIM {s['ssim_brain']['mean']:.3f} ({s['n_slices']} slices x {s['n_realisations']} realisations)")

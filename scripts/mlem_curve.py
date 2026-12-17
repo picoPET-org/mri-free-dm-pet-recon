@@ -30,13 +30,13 @@ def main():
     p.add_argument("--data", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--slices", type=int, nargs="+")
-    p.add_argument("--realisations", type=int)
+    p.add_argument("--realisations", type=int, help="default: 3 on validation splits, else all stored")
     p.add_argument("--device", default="cuda")
     a = p.parse_args()
     base = a.split[:-len("_lesion")] if a.split.endswith("_lesion") else a.split
     slices = a.slices or read_slices(os.path.join(REPO, "configs", "splits", f"{base}.txt"))
     projector, data = get_projector(a.device), BrainWeb2D(a.data, a.split, a.dose)
-    R = a.realisations or data[0]["osem"].shape[0]
+    R = a.realisations or (3 if base == "val" else data[0]["osem"].shape[0])  # validation: 3 realisations
     imgs, refs = {it: [] for it in ITERATIONS}, []
     for idx in slices:
         b = data[idx]

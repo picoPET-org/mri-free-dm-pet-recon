@@ -164,7 +164,9 @@ def train_prior(data_dir, out_dir, exclude=(), holdout=(EARLY_STOPPING_SUBJECT,)
     val = PriorTrainingData(data_dir, "holdout", holdout, exclude) if holdout else None
     if subset:
         train.reference, val.reference = train.reference[:subset[0]], val.reference[:subset[1]]
-    loader = torch.utils.data.DataLoader(train, batch_size=recipe["batch_size"], num_workers=recipe["num_workers"])
+        
+    loader = torch.utils.data.DataLoader(train, batch_size=recipe["batch_size"],
+                                        shuffle=True, num_workers=recipe["num_workers"])
     log.info("prior training: %d training slices, %d held-out slices (%s); excluded %s; seed %s; recipe %s",
              len(train), len(val) if val else 0, ", ".join(holdout) or "none", ", ".join(exclude) or "none", seed, recipe)
     score = score.to(device)
