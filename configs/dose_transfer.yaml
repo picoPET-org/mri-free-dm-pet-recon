@@ -1,0 +1,21 @@
+# Data-fit level N_MLEM of the LiSch mean of 16 at doses where it was not selected on validation reference images.
+# The reference dose (10 %) gives every other setting (configs/methods/lisch.yaml, 16 samples: T = 10, eta, delta); only
+# N_MLEM changes. The levels below were chosen from measured validation data only (experiment dose_transfer_val,
+# scripts/dose_transfer.py, which recomputes them) and fixed before the test runs (experiment dose_transfer_test).
+#   transfer         N_MLEM whose validation posterior mean has its Poisson discrepancy ratio closest to 1
+#                    (petrecon/discrepancy.select_level)
+#   copy             the reference dose's N_MLEM
+#   plugin           median MLEM plug-in discrepancy crossing over the validation scans (discrepancy.plugin_level)
+#   countfit         log-log interpolation between the levels of the doses with chosen levels: transfer at 2.5, 5 and
+#                    50 %, the reference level at 10 % (discrepancy.loglog_interpolate)
+#   mlem_iterations  iterations of the MLEM comparison run, log-log interpolated between MLEM's selected iterations
+# Validated doses (2.5, 5, 50 %, which have selected settings): transfer is compared with copy and with the selected
+# setting. 7.5 and 25 % (no selected settings): transfer is compared with plugin and countfit.
+reference_dose: 10
+validated:
+  "2.5": {transfer: 15, copy: 40}
+  "5": {transfer: 21, copy: 40}
+  "50": {transfer: 80, copy: 40}
+unvalidated:
+  "7.5": {transfer: 21, plugin: 29, countfit: 31, copy: 40, mlem_iterations: 33}
+  "25": {transfer: 40, plugin: 51, countfit: 59, copy: 40, mlem_iterations: 59}

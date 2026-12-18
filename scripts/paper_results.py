@@ -3,11 +3,16 @@
     python scripts/paper_results.py --results <results folder> --data <data folder> --out <output folder>
 
 <results> holds the outputs of the run scripts (petrecon/results.py): tests/ (scripts/run_tests.py), experiments/
-(scripts/run_experiment.py: k_curves, calibration_14subj, long_chain, lesion_sweep), curves/ (scripts/mlem_curve.py on
-dev_lesion, val_lesion and the unseen subjects' lesion sets) and tuning/ (scripts/tune.py for mlem). Writes to <out>:
+(scripts/run_experiment.py: k_curves, calibration_14subj, long_chain, lesion_sweep, dose_transfer_test), curves/
+(scripts/mlem_curve.py on dev_lesion, val_lesion and the unseen subjects' hot- and cold-lesion sets) and tuning/
+(scripts/tune.py for mlem). Writes to <out>:
 
     table_unseen_subjects.csv / .md   brain-mask PSNR, SSIM, NRMSE on the four unseen subjects; PSNR gain over MLEM
-    table_hot_lesions.csv / .md       hot lesions on the unseen subjects: CRC / BGV; matched-noise contrast tests L1-L3
+    table_lesions.csv / .md           unseen subjects: hot-lesion CRC / BGV; matched-noise contrast tests L1-L3 (hot)
+                                      and C1-C3 (cold)
+    table_dose_transfer.csv / .md     LiSch mean of 16 with the data-fit level chosen by discrepancy at 2.5, 5, 50 %
+                                      (development test set) against copying the 10 % level, the selected settings, MLEM
+    table_unvalidated_doses.csv / .md the same at 7.5 and 25 % against the MLEM plug-in crossing and the log-log fit
     fig_posterior_mean.pdf            validation brain PSNR against the number of samples K
     fig_qualitative.pdf               one development slice at 2.5 and 50 %
     fig_lesion.pdf                    lesion contrast and noise (development lesion set; validation sweep)
@@ -24,6 +29,7 @@ import os
 import sys
 
 import numpy as np
+import yaml
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
@@ -31,8 +37,9 @@ from petrecon import uncertainty as unc  # noqa: E402
 from petrecon.lesions import curve_at, curve_means, matched_delta_crc, slice_curves  # noqa: E402
 from petrecon.masks import brain_masks, lesion_rois_in_brain  # noqa: E402
 from petrecon.metrics import crc as crc_of, psnr as psnr_of  # noqa: E402
-from petrecon.results import Results, method_settings  # noqa: E402
-from petrecon.stats import hierarchical_compare, hierarchical_tost, holm, paired_compare  # noqa: E402
+from petrecon.results import Results, method_settings, same_settings  # noqa: E402
+from petrecon.stats import (hierarchical_compare, hierarchical_noninferiority, hierarchical_tost, holm,  # noqa: E402
+                            paired_compare)
 
 DOSES = (2.5, 5.0, 10.0, 50.0)
 LESION_DOSES = (2.5, 5.0, 10.0)
@@ -51,6 +58,8 @@ MARK = {"mlem": "o", "mlem_filtered": "D", "map_rdp": "s", "unet": "P", "lisch1"
         "pet_dds16": "v"}
 SINGLE = ("lisch1", "pet_dds1")
 EQUIVALENCE_MARGIN = 0.05  # Delta CRC, hypothesis L2
+NONINFERIORITY_MARGIN = 0.05  # Delta CRC, hypothesis C2
+TRANSFER = yaml.safe_load(open(os.path.join(REPO, "configs", "dose_transfer.yaml")))  # chosen data-fit levels
 
 
 def fmt(v, nd=2):
@@ -153,8 +162,8 @@ def table_unseen(R, num, out):
     return val, gain
 
 
-# ---------------------------------------------------------------- unseen subjects: hot lesions --------------------
-def table_hot_lesions(R, num, out):
+# ---------------------------------------------------------------- unseen subjects: lesions -------------------------
+def table_lesions(R, num, out):
     val = {}
     for a in ("mlem", "unet", "lisch16", "pet_dds16"):
         for d in DOSES:
@@ -174,7 +183,7 @@ def table_hot_lesions(R, num, out):
             else:
                 pairs = [(x, y) for x, y in pairs if x == x and y == y]
                 val[(a, d)] = (float(np.mean([x for x, _ in pairs])), float(np.mean([y for _, y in pairs])), len(pairs))
-    tests = lesion_tests(R)
+    tests, cold = lesion_tests(R), cold_lesion_tests(R)
     header = ["Method / test", "Dose (%)", "CRC", "BGV", "Slices with a scored lesion", "Estimate", "CI", "p (Holm over doses)",
               "Holds"]
     rows = [[LABEL[a], f"{d:g}", f"{v[0]:.3f}", f"{v[1]:.3f}", str(v[2]), "", "", "", ""]
@@ -186,7 +195,23 @@ def table_hot_lesions(R, num, out):
             ci = q["ci90"] if h == "L2" else q["ci"]
             rows.append([text[h], f"{d:g}", "", "", "", signed(q["estimate"], 3), f"[{signed(ci[0], 3)}, {signed(ci[1], 3)}]",
                          f"{q['p_holm']:.1e}", "yes" if q["holds"] else "no"])
-    write_table(os.path.join(out, "table_hot_lesions"), header, rows)
+    text = {"C1": "C1 (cold): PET-DDS (K=16) - MLEM, Delta CRC < 0",
+            "C2": f"C2 (cold): LiSch (K=16) - MLEM, Delta CRC > -{NONINFERIORITY_MARGIN:g}",
+            "C3": "C3 (cold): LiSch (K=16) - PET-DDS (K=16), Delta CRC > 0"}
+    for h, res in cold.items():
+        for d, q in res:
+            ci = (f"one-sided lower {signed(q['lower'], 3)}" if h == "C2"
+                  else f"[{signed(q['ci'][0], 3)}, {signed(q['ci'][1], 3)}]")
+            rows.append([text[h], f"{d:g}", "", "", "", signed(q["estimate"], 3), ci, f"{q['p_holm']:.1e}",
+                         "yes" if q["holds"] else "no"])
+        if res:
+            num.add(f"unseen_cold_{h}_doses_holding", f"{sum(q['holds'] for _, q in res)} of {len(res)}",
+                    f"cold lesions, {text[h]}: doses at which the test holds (Holm over doses)")
+    if cold["C1"]:
+        est = [q["estimate"] for _, q in cold["C1"]]
+        num.add("unseen_cold_pet_dds16_minus_mlem_dcrc_range", f"{signed(min(est), 3)} to {signed(max(est), 3)}",
+                "cold lesions: PET-DDS (K=16) - MLEM Delta CRC at matched noise, range over 2.5-10 %")
+    write_table(os.path.join(out, "table_lesions"), header, rows)
     return val, tests
 
 
@@ -219,8 +244,167 @@ def lesion_tests(R):
     return res
 
 
+def cold_lesion_tests(R):
+    """Matched-noise Delta CRC on the unseen subjects' cold-lesion sets (MLEM curves of the cold sets): C1 PET-DDS < 0,
+    C2 LiSch non-inferior to MLEM at -0.05, C3 LiSch - PET-DDS > 0; Holm over the doses within each hypothesis."""
+    res = {"C1": [], "C2": [], "C3": []}
+    for d in LESION_DOSES:
+        curves = {s: R.curve(f"{s}_cold", d) for s in UNSEEN}
+        runs = {(s, a): R.test(f"{s}_cold", ARMS[a][0], d, 16) for s in UNSEEN for a in ("lisch16", "pet_dds16")}
+        if not all(curves.values()) or not all(runs.values()):
+            continue
+        dl, dd, diff = [], [], []
+        for s in UNSEEN:
+            cur = slice_curves(curves[s])
+            ml = matched(runs[(s, "lisch16")], cur)
+            md = matched(runs[(s, "pet_dds16")], cur)
+            dl.append(np.array([v[0] for v in ml.values()]))
+            dd.append(np.array([v[0] for v in md.values()]))
+            diff.append(np.array([ml[i][0] - md[i][0] for i in sorted(set(ml) & set(md))]))
+        c1, c3 = hierarchical_compare(dd), hierarchical_compare(diff)
+        c2 = hierarchical_noninferiority(dl, NONINFERIORITY_MARGIN)
+        res["C1"].append((d, {**c1, "p": c1["p_less"]}))
+        res["C2"].append((d, {**c2, "p": c2["p_ni"]}))
+        res["C3"].append((d, {**c3, "p": c3["p_greater"]}))
+    for rows in res.values():
+        for (_, q), p in zip(rows, holm([q["p"] for _, q in rows]) if rows else []):
+            q["p_holm"], q["holds"] = p, p < 0.05
+    return res
+
+
 def matched(run, cur):
     return matched_delta_crc(run.per_slice("crc"), run.per_slice("bg_variability"), cur)
+
+
+# ---------------------------------------------------------------- dose transfer -------------------------------------
+def transfer_run(R, dose, mlem_iterations):
+    """Development-set LiSch mean of 16 at the 10 % settings with this N_MLEM (experiment dose_transfer_test, or the test
+    run where that is the selected setting) or None."""
+    want = {**method_settings("lisch", TRANSFER["reference_dose"], 16), "mlem_iterations": int(mlem_iterations)}
+    runs = R.experiment("dose_transfer_test", split="dev", method="lisch", samples=16, dose=dose, settings=want)
+    if runs:
+        return runs[-1]
+    t = R.test("dev", "lisch", dose, 16) if dose in DOSES else None
+    return t if t is not None and same_settings(t, want) else None
+
+
+def dev_compare(rows):
+    """rows: (key, run_a, run_b). Median paired brain-PSNR difference a - b over the development slices, 95 % bootstrap
+    CI, Wilcoxon p with Holm over the rows; a claim needs the CI to exclude 0, |median| > b's across-realisation std
+    and p_Holm < 0.05. {key: (result, 'gain' | 'loss' | 'no claim')}."""
+    res = []
+    for key, a, b in rows:
+        va, vb = a.per_slice("psnr_brain"), b.per_slice("psnr_brain")
+        ids = sorted(set(va) & set(vb))
+        std_b = float(np.mean(list(b.per_slice("psnr_brain_std_r").values())))
+        res.append(paired_compare([va[i] for i in ids], [vb[i] for i in ids], ref_std_r=std_b))
+    out = {}
+    for (key, *_), q, p in zip(rows, res, holm([q["wilcoxon_p"] for q in res]) if res else []):
+        sig = q["ci_excludes_zero"] and q["exceeds_ref_std"] and p < 0.05
+        out[key] = (q, ("gain" if q["median_diff"] > 0 else "loss") if sig else "no claim")
+    return out
+
+
+def diff_cell(q, verdict):
+    return (f"{signed(q['median_diff'])}{'*' if verdict != 'no claim' else ''} "
+            f"[{signed(q['ci95'][0])}, {signed(q['ci95'][1])}]")
+
+
+def table_dose_transfer(R, num, out):
+    """Validated doses: transfer (N_MLEM by discrepancy) vs. copying the 10 % level (Holm over the doses), and vs. the
+    selected setting and MLEM (reported; Holm over those rows)."""
+    arms = {}
+    for dk, lv in TRANSFER["validated"].items():
+        d = float(dk)
+        t, c = transfer_run(R, d, lv["transfer"]), transfer_run(R, d, lv["copy"])
+        tuned, ml = R.test("dev", "lisch", d, 16), R.test("dev", "mlem", d)
+        if t and c:
+            arms[d] = (t, c, tuned, ml)
+    crit = dev_compare([((d, "copy"), t, c) for d, (t, c, _, _) in sorted(arms.items())])
+    ctx = dev_compare([((d, "tuned"), t, tu) for d, (t, _, tu, _) in sorted(arms.items()) if tu and tu.path != t.path]
+                      + [((d, "mlem"), t, ml) for d, (t, _, _, ml) in sorted(arms.items()) if ml])
+    res = {**crit, **ctx}
+    header = ["Dose (%)", "N_MLEM transfer", "N_MLEM copy", "Selected setting (N_MLEM, T)", "Brain PSNR transfer",
+              "Brain PSNR copy", "Brain PSNR selected setting", "Brain PSNR MLEM", "Transfer - copy",
+              "Transfer - selected setting", "Transfer - MLEM"]
+    rows = []
+    for d, (t, c, tu, ml) in sorted(arms.items()):
+        same = tu is not None and tu.path == t.path
+        rows.append([f"{d:g}", t.settings["mlem_iterations"], c.settings["mlem_iterations"],
+                     f"{tu.settings['mlem_iterations']}, T={tu.settings['num_steps']}" if tu else "--",
+                     fmt(t.mean("psnr_brain")), fmt(c.mean("psnr_brain")),
+                     (fmt(tu.mean("psnr_brain")) + (" (= transfer)" if same else "")) if tu else "--",
+                     fmt(ml.mean("psnr_brain")) if ml else "--"]
+                    + [diff_cell(*res[(d, w)]) if (d, w) in res else "--" for w in ("copy", "tuned", "mlem")])
+        num.add(f"transfer_{d:g}_n_mlem", str(t.settings["mlem_iterations"]), f"{d:g} %: N_MLEM chosen by discrepancy")
+        num.add(f"transfer_{d:g}_copy_n_mlem", str(c.settings["mlem_iterations"]), f"{d:g} %: N_MLEM of the 10 % setting")
+        num.add(f"transfer_{d:g}_num_steps", str(t.settings["num_steps"]), f"{d:g} %: T of the 10 % setting")
+        num.add(f"transfer_{d:g}_minus_copy_mean", signed(t.mean("psnr_brain") - c.mean("psnr_brain")),
+                f"{d:g} %: transfer - copy, difference of the mean brain PSNR (dB)")
+        for w, name in (("copy", "copying the 10 % level"), ("tuned", "the selected setting"), ("mlem", "MLEM")):
+            if (d, w) in res:
+                q, v = res[(d, w)]
+                num.add(f"transfer_{d:g}_minus_{w}_median", signed(q["median_diff"]),
+                        f"{d:g} %: transfer - {name}, median paired brain PSNR difference (dB)")
+                num.add(f"transfer_{d:g}_minus_{w}_ci", f"[{signed(q['ci95'][0])}, {signed(q['ci95'][1])}]",
+                        f"{d:g} %: transfer - {name}, 95 % bootstrap CI")
+                num.add(f"transfer_{d:g}_minus_{w}_verdict", v, f"{d:g} %: transfer - {name}, claim (Holm)")
+    num.add("transfer_doses_gain_vs_copy", str(sum(v == "gain" for q, v in crit.values())),
+            "validated doses at which transfer gains over copying the 10 % level")
+    write_table(os.path.join(out, "table_dose_transfer"), header, rows)
+
+
+def table_unvalidated_doses(R, num, out):
+    """7.5 and 25 %: transfer vs. the MLEM plug-in crossing and the log-log fit (Holm over these rows); vs. copying the
+    10 % level and MLEM reported (Holm over those rows). Rows where a rule picks the transfer level are ties (no test)."""
+    rules = [("transfer", "discrepancy of the posterior mean (transfer)"), ("plugin", "MLEM plug-in discrepancy crossing"),
+             ("countfit", "log-log interpolation of the chosen levels"), ("copy", "copy of the 10 % level")]
+    runs, crit, ctx = {}, [], []
+    for dk, lv in TRANSFER["unvalidated"].items():
+        d = float(dk)
+        for rule, _ in rules:
+            runs[(d, rule)] = transfer_run(R, d, lv[rule])
+        ml = R.experiment("dose_transfer_test", split="dev", method="mlem", dose=d,
+                          settings={"iterations": lv["mlem_iterations"]})
+        runs[(d, "mlem")] = ml[-1] if ml else None
+        t = runs[(d, "transfer")]
+        if t is None:
+            continue
+        for rule in ("plugin", "countfit", "copy", "mlem"):
+            b = runs[(d, rule)]
+            if b is not None and (rule == "mlem" or lv[rule] != lv["transfer"]):
+                (crit if rule in ("plugin", "countfit") else ctx).append(((d, rule), t, b))
+    res = {**dev_compare(crit), **dev_compare(ctx)}
+    doses = [float(dk) for dk in TRANSFER["unvalidated"]]
+    header = ["Choice of N_MLEM"] + [f"{h} ({d:g} %)" for d in doses for h in ("N_MLEM", "Brain PSNR")]
+    rows = []
+    for rule, name in rules:
+        row = [name]
+        for d in doses:
+            n, r = TRANSFER["unvalidated"][f"{d:g}"][rule], runs[(d, rule)]
+            same = rule != "transfer" and n == TRANSFER["unvalidated"][f"{d:g}"]["transfer"]
+            row += [n, "= transfer" if same else fmt(r.mean("psnr_brain")) if r else "--"]
+            if r is not None and not same:
+                num.add(f"unvalidated_{d:g}_{rule}_psnr", fmt(r.mean("psnr_brain")), f"{d:g} %: {name}, mean brain PSNR (dB)")
+            num.add(f"unvalidated_{d:g}_{rule}_n_mlem", str(n), f"{d:g} %: {name}, N_MLEM")
+        rows.append(row)
+    for rule, name in (("plugin", "Transfer - MLEM plug-in"), ("countfit", "Transfer - log-log fit"),
+                       ("copy", "Transfer - copy"), ("mlem", "Transfer - MLEM")):
+        row = [name + " (median paired difference, 95 % CI)"]
+        for d in doses:
+            row += [diff_cell(*res[(d, rule)]) if (d, rule) in res else "--", ""]
+            if (d, rule) in res:
+                q, v = res[(d, rule)]
+                num.add(f"unvalidated_{d:g}_transfer_minus_{rule}_median", signed(q["median_diff"]),
+                        f"{d:g} %: {name}, median paired brain PSNR difference (dB)")
+                num.add(f"unvalidated_{d:g}_transfer_minus_{rule}_ci", f"[{signed(q['ci95'][0])}, {signed(q['ci95'][1])}]",
+                        f"{d:g} %: {name}, 95 % bootstrap CI")
+                num.add(f"unvalidated_{d:g}_transfer_minus_{rule}_verdict", v, f"{d:g} %: {name}, claim (Holm)")
+        rows.append(row)
+    for d in doses:
+        num.add(f"unvalidated_{d:g}_mlem_iterations", str(TRANSFER["unvalidated"][f"{d:g}"]["mlem_iterations"]),
+                f"{d:g} %: MLEM iterations (log-log interpolated between the selected iterations)")
+    write_table(os.path.join(out, "table_unvalidated_doses"), header, rows)
 
 
 # ---------------------------------------------------------------- K curves ------------------------------------------
@@ -750,7 +934,9 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     R, num = Results(a.results), Numbers()
     table_unseen(R, num, a.out)
-    table_hot_lesions(R, num, a.out)
+    table_lesions(R, num, a.out)
+    table_dose_transfer(R, num, a.out)
+    table_unvalidated_doses(R, num, a.out)
     curves = {f: k_curves(R, f) for f in (1, 16)}
     for k in (1, 16):
         if ("PET-DDS", 2.5, k) in curves[1]:
@@ -771,7 +957,7 @@ def main():
     fig_lesion(R, sweep_points(R), plt, a.out)
     fig_coverage(cov, plt, a.out)
     num.write(os.path.join(a.out, "numbers.csv"))
-    print(f"{len(num.rows)} numbers, 2 tables, 4 figures -> {a.out}")
+    print(f"{len(num.rows)} numbers, 4 tables, 4 figures -> {a.out}")
 
 
 if __name__ == "__main__":

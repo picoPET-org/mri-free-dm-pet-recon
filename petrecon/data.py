@@ -1,17 +1,20 @@
-"""Simulated 2D BrainWeb PET data.
+"""Simulated 2D BrainWeb PET data (made by scripts/simulate_data.py, petrecon/simulation.py).
 
 A split is stored as two files in the data folder:
     clean/<split>.pt         reference activity, attenuation map, lesion regions (lesion splits), slice numbers
     noisy/<split>_<dose>.pt  for each dose: noisy sinograms, attenuation factors, background (scatter and randoms) level,
                              the stored OSEM reconstruction and the scale factor; R noise realisations per slice
 
-Doses are percentages of the full count level: 2.5, 5, 10 and 50.
+Doses are percentages of the full count level: 2.5, 5, 10 and 50; val and dev also at 7.5 and 25 (doses without
+selected settings, for the dose-transfer comparison). Lesion splits: _lesion (three hot lesions per slice) and _cold
+(cold lesions, the unseen subjects at 2.5, 5 and 10 %).
 """
 import os
 
 import torch
 
 DOSES = (2.5, 5.0, 10.0, 50.0)
+EXTRA_DOSES = (7.5, 25.0)  # val and dev only; no settings were selected at these doses
 
 SPLITS = {
     "train": "training slices of 19 BrainWeb subjects (prior and U-Net training)",
@@ -23,8 +26,24 @@ SPLITS = {
 for _s in ("05", "18", "42", "45"):
     SPLITS[f"subject{_s}"] = f"subject{_s}, unseen test subject"
     SPLITS[f"subject{_s}_lesion"] = f"subject{_s}, unseen test subject with hot lesions"
+    SPLITS[f"subject{_s}_cold"] = f"subject{_s}, unseen test subject with cold lesions (lesion regions of _lesion)"
 
 UNSEEN_SUBJECTS = ("subject05", "subject18", "subject42", "subject45")
+
+
+LESION_SUFFIXES = ("_lesion", "_cold")
+
+
+def base_split(split):
+    """Split without its lesion suffix (subject05_cold -> subject05): the slice list in configs/splits."""
+    for suffix in LESION_SUFFIXES:
+        if split.endswith(suffix):
+            return split[:-len(suffix)]
+    return split
+
+
+def has_lesions(split):
+    return split.endswith(LESION_SUFFIXES)
 
 
 def dose_str(dose):

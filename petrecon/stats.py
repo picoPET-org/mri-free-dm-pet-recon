@@ -9,6 +9,9 @@ The unit of analysis is the slice: inputs are per-slice values already averaged 
                                       bootstrap CI; claimed if the CI excludes 0 and every subject's median has the
                                       estimate's sign
     hierarchical_tost(groups, margin) several test subjects: equivalence within +-margin (90 % CI inside the margin)
+    hierarchical_noninferiority(groups, margin)
+                                      several test subjects: non-inferiority at -margin (one-sided 95 % lower bound
+                                      above -margin)
 """
 import numpy as np
 from scipy.stats import wilcoxon
@@ -107,3 +110,15 @@ def hierarchical_tost(groups, margin, alpha=0.05, n_boot=10_000, seed=0):
     return {"estimate": est, "ci90": [lo, hi], "margin": float(margin),
             "equivalent": bool(-margin < lo and hi < margin),
             "p_tost": max(_boot_p(th, th <= -margin), _boot_p(th, th >= margin))}
+
+
+def hierarchical_noninferiority(groups, margin, alpha=0.05, n_boot=10_000, seed=0):
+    """theta non-inferior at margin m (theta > -m) if the one-sided (1 - alpha) lower bound of the hierarchical
+    bootstrap (its alpha quantile) lies above -m. p_ni = one-sided bootstrap p of theta <= -m (for Holm across doses);
+    p_ni <= alpha matches the bound rule up to ties."""
+    g = [np.asarray(x, float) for x in groups]
+    est = float(np.mean([np.median(x) for x in g]))
+    th = hierarchical_replicates(g, n_boot=n_boot, seed=seed)
+    lo = float(np.quantile(th, alpha))
+    return {"estimate": est, "lower": lo, "margin": float(margin), "subject_medians": [float(np.median(x)) for x in g],
+            "noninferior": bool(lo > -margin), "p_ni": _boot_p(th, th <= -margin)}

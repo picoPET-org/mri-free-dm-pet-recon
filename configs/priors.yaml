@@ -8,9 +8,13 @@ splits:
   dev_lesion: prior_18subj.pt
   subject05: prior_14subj.pt
   subject05_lesion: prior_14subj.pt
+  subject05_cold: prior_14subj.pt
   subject18: prior_14subj.pt
   subject18_lesion: prior_14subj.pt
+  subject18_cold: prior_14subj.pt
   subject42: prior_14subj.pt
   subject42_lesion: prior_14subj.pt
+  subject42_cold: prior_14subj.pt
   subject45: prior_14subj.pt
   subject45_lesion: prior_14subj.pt
+  subject45_cold: prior_14subj.pt

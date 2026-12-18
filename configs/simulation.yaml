@@ -1,0 +1,64 @@
+# Data folder simulated from the BrainWeb PET/MR phantoms (scripts/simulate_data.py, petrecon/simulation.py).
+# phantom: folder of brainweb_petmr.zip (Zenodo 10.5281/zenodo.4897350); sim: activity map (sim_0, sim_1 or sim_2);
+# lesions: hot / cold, inserted with numpy seeded by lesion_seed; noise: Poisson counts and OSEM, the i-th dose of a
+# list seeded with seed + i; realisations: noise realisations per slice and dose.
+# Seeds marked "paper" are those of the paper's data, which these settings regenerate (CuPy on a GPU). dev, dev_lesion
+# and the U-Net's training sinograms of the paper came from an earlier pipeline without fixed seeds; their seeds here
+# are new, so those data differ from the paper's in their noise (and dev_lesion in its lesions).
+
+train:  # 19 phantoms x 3 activity maps, in this order (petrecon/training.py); prior and U-Net training
+  phantoms: [subject05, subject06, subject18, subject20, subject38, subject41, subject42, subject43, subject44,
+             subject45, subject46, subject47, subject48, subject49, subject50, subject51, subject52, subject53,
+             subject54]
+  sims: [0, 1, 2]
+  realisations: 1
+  noise: [{doses: [5, 10, 50], seed: 8300}]  # U-Net training (2.5 %: thinned from 5 %); new seeds
+
+val:  # setting selection: subject04 with its second activity map
+  phantom: subject04
+  sim: 1
+  realisations: 5
+  noise: [{doses: [2.5, 5, 10, 50], seed: 2026}, {doses: [7.5, 25], seed: 7510}]  # paper
+
+val_lesion:
+  phantom: subject04
+  sim: 1
+  lesions: hot
+  lesion_seed: 2026  # paper
+  realisations: 5
+  noise: [{doses: [2.5, 5, 10, 50], seed: 2126}]  # paper
+
+dev:  # development test set: subject04, first activity map
+  phantom: subject04
+  sim: 0
+  realisations: 10
+  noise: [{doses: [2.5, 5, 10, 50], seed: 8100}, {doses: [7.5, 25], seed: 7520}]  # new; paper (7.5, 25 %)
+
+dev_lesion:
+  phantom: subject04
+  sim: 0
+  lesions: hot
+  lesion_seed: 8004  # new
+  realisations: 10
+  noise: [{doses: [2.5, 5, 10, 50], seed: 8200}]  # new
+
+subject05: {phantom: subject05, sim: 0, realisations: 10, noise: [{doses: [2.5, 5, 10, 50], seed: 3005}]}
+subject05_lesion: {phantom: subject05, sim: 0, lesions: hot, lesion_seed: 3005, realisations: 10,
+                   noise: [{doses: [2.5, 5, 10, 50], seed: 3105}]}
+subject05_cold: {phantom: subject05, sim: 0, lesions: cold, lesion_seed: 3005, realisations: 10,
+                 noise: [{doses: [2.5, 5, 10], seed: 7050}]}
+subject18: {phantom: subject18, sim: 0, realisations: 10, noise: [{doses: [2.5, 5, 10, 50], seed: 3018}]}
+subject18_lesion: {phantom: subject18, sim: 0, lesions: hot, lesion_seed: 3018, realisations: 10,
+                   noise: [{doses: [2.5, 5, 10, 50], seed: 3118}]}
+subject18_cold: {phantom: subject18, sim: 0, lesions: cold, lesion_seed: 3018, realisations: 10,
+                 noise: [{doses: [2.5, 5, 10], seed: 7180}]}
+subject42: {phantom: subject42, sim: 0, realisations: 10, noise: [{doses: [2.5, 5, 10, 50], seed: 3042}]}
+subject42_lesion: {phantom: subject42, sim: 0, lesions: hot, lesion_seed: 3042, realisations: 10,
+                   noise: [{doses: [2.5, 5, 10, 50], seed: 3142}]}
+subject42_cold: {phantom: subject42, sim: 0, lesions: cold, lesion_seed: 3042, realisations: 10,
+                 noise: [{doses: [2.5, 5, 10], seed: 7420}]}
+subject45: {phantom: subject45, sim: 0, realisations: 10, noise: [{doses: [2.5, 5, 10, 50], seed: 3045}]}
+subject45_lesion: {phantom: subject45, sim: 0, lesions: hot, lesion_seed: 3045, realisations: 10,
+                   noise: [{doses: [2.5, 5, 10, 50], seed: 3145}]}
+subject45_cold: {phantom: subject45, sim: 0, lesions: cold, lesion_seed: 3045, realisations: 10,
+                 noise: [{doses: [2.5, 5, 10], seed: 7450}]}

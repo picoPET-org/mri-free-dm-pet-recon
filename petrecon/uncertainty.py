@@ -11,6 +11,7 @@ import os
 import numpy as np
 import torch
 
+from .data import has_lesions
 from .masks import brain_masks, lesion_rois_in_brain
 
 ALPHA = 0.1
@@ -87,7 +88,7 @@ def evaluate(run_dir, split, data_dir, kappas):
     rho = np.mean([np.mean([spearman(std[s, k][brain[s]], np.abs(mean[s, k] - ref[s])[brain[s]])
                             for k in range(mean.shape[1])]) for s in range(len(idx))])
     out = {"miscov": risk.mean(0), "width": float(width), "spearman": float(rho)}
-    if split.endswith("_lesion"):
+    if has_lesions(split):
         les, bg = lesion_rois_in_brain(split, data_dir)
         les, bg = les[idx].any(1), bg[idx]
         has = [s for s in range(len(idx)) if les[s].any()]

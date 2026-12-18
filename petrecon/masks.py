@@ -6,7 +6,9 @@ the same 2 x 2 x 2 averaging as the reference images and thresholded at 0.5. A s
 their slice numbers.
 
 Lesions are scored only if at least 90 % of the lesion region lies inside the brain mask; the background region is
-intersected with the brain mask.
+intersected with the brain mask. Cold lesions (_cold splits) are scored only if, in addition, their true contrast (mean
+reference activity in the lesion / in the background region) is at most 0.8, so that the contrast recovery
+denominator is at least 0.2; this rule was fixed from the reference images before any cold-lesion reconstruction.
 """
 import os
 
@@ -15,6 +17,7 @@ import torch
 
 MASK_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "masks")
 LESION_MIN_FRAC_IN_BRAIN = 0.9
+COLD_MAX_TRUE_CONTRAST = 0.8
 
 
 def subject(split):
@@ -46,7 +49,8 @@ def lesion_rois(split, data_dir):
 
 
 def lesion_rois_in_brain(split, data_dir, min_frac=LESION_MIN_FRAC_IN_BRAIN):
-    """Lesion regions with >= min_frac of their voxels in the brain mask (others emptied), background within the brain."""
+    """Lesion regions with >= min_frac of their voxels in the brain mask (others emptied), background within the brain;
+    on cold-lesion splits also only lesions with a true contrast <= COLD_MAX_TRUE_CONTRAST."""
     les, bg = lesion_rois(split, data_dir)
     brain = brain_masks(split, data_dir)
     les = les.copy()
@@ -55,4 +59,12 @@ def lesion_rois_in_brain(split, data_dir, min_frac=LESION_MIN_FRAC_IN_BRAIN):
             n = les[s, k].sum()
             if n and (les[s, k] & brain[s]).sum() < min_frac * n:
                 les[s, k] = False
-    return les, bg & brain
+    bg = bg & brain
+    if split.endswith("_cold"):
+        ref = torch.load(os.path.join(data_dir, "clean", f"{split}.pt"), map_location="cpu")["reference"][:, 0].numpy()
+        for s in range(len(les)):
+            for k in range(les.shape[1]):
+                if les[s, k].any() and (not bg[s].any()
+                                        or ref[s][les[s, k]].mean() / ref[s][bg[s]].mean() > COLD_MAX_TRUE_CONTRAST):
+                    les[s, k] = False
+    return les, bg

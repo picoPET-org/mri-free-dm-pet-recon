@@ -1,4 +1,4 @@
-# All 79 slices of unseen test subject 05 (subject05, subject05_lesion).
+# All 79 slices of unseen test subject 05 (subject05, subject05_lesion, subject05_cold).
 0
 1
 2

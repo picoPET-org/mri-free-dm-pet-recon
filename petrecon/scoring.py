@@ -1,11 +1,11 @@
-"""Score reconstructions of a split as in the paper: brain-mask and whole-image metrics; on lesion splits also lesion
-contrast recovery, lesion bias and background variability (lesions >= 90 % inside the brain mask)."""
+"""Score reconstructions of a split as in the paper: brain-mask and whole-image metrics; on lesion splits (hot or cold)
+also lesion contrast recovery, lesion bias and background variability (petrecon/masks.py: which lesions are scored)."""
 import csv
 import json
 
 import numpy as np
 
-from .data import load_split
+from .data import has_lesions, load_split
 from .masks import brain_masks, lesion_rois_in_brain
 from .metrics import evaluate
 
@@ -13,7 +13,7 @@ from .metrics import evaluate
 def score(images, refs, split, slices, data_dir, extras=None):
     """images (S, R, H, W) and refs (S, H, W) of dataset `slices` of `split` -> (per_slice, summary)."""
     brain = brain_masks(split, data_dir)[slices]
-    if not split.endswith("_lesion"):
+    if not has_lesions(split):
         return evaluate(images, refs, brain=brain, extras=extras, slice_ids=slices)
     les, bg = lesion_rois_in_brain(split, data_dir)
     return evaluate(images, refs, brain=brain, lesions=les[slices], background=bg[slices], extras=extras,

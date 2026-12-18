@@ -48,3 +48,36 @@ lesion_sweep:
        grid: {beta: [0.00316, 0.00999, 0.0316, 0.0999, 0.316], num_steps: [25, 50, 100]}}
     - {method: pet_dds, settings_from: 16, doses: [50], samples: [8],
        grid: {beta: [0.000316, 0.000999, 0.00316, 0.00999, 0.0316], num_steps: [25, 50, 100]}}
+
+dose_transfer_val:
+  description: >-
+    LiSch mean of 8 on validation at the settings selected for the mean of 16 at 10 % (T = 10), with only the data-fit
+    level N_MLEM varied, at the other doses; scripts/dose_transfer.py chooses N_MLEM from the Poisson discrepancy of
+    these runs (measured data only). Candidates: the N_MLEM of the 8-sample setting search at T = 10 (validated doses);
+    that grid plus 30 and 60 at 7.5 and 25 %
+  split: val
+  realisations: 3
+  prior: prior_18subj.pt
+  runs:
+    - {method: lisch, settings_from: 16, settings_dose: 10, doses: [2.5, 5], samples: [8],
+       grid: {mlem_iterations: [10, 15, 21, 40, 80]}}
+    - {method: lisch, settings_from: 16, settings_dose: 10, doses: [50], samples: [8],
+       grid: {mlem_iterations: [10, 15, 21, 40, 80, 120]}}
+    - {method: lisch, settings_from: 16, settings_dose: 10, doses: [7.5, 25], samples: [8],
+       grid: {mlem_iterations: [10, 15, 21, 30, 40, 60, 80]}}
+
+dose_transfer_test:
+  description: >-
+    LiSch mean of 16 on the development test set at the 10 % settings with N_MLEM from each rule of
+    configs/dose_transfer.yaml, and MLEM at the interpolated iteration counts at 7.5 and 25 %. At 50 % the transfer
+    level (80) gives the selected 50 % setting, so that comparison uses the test run tests/dev/lisch_k16_dose50
+  split: dev
+  runs:
+    - {method: lisch, settings_from: 16, settings_dose: 10, doses: [2.5], samples: [16], grid: {mlem_iterations: [15, 40]}}
+    - {method: lisch, settings_from: 16, settings_dose: 10, doses: [5], samples: [16], grid: {mlem_iterations: [21, 40]}}
+    - {method: lisch, settings_from: 16, settings_dose: 10, doses: [50], samples: [16], grid: {mlem_iterations: [40]}}
+    - {method: lisch, settings_from: 16, settings_dose: 10, doses: [7.5], samples: [16],
+       grid: {mlem_iterations: [21, 29, 31, 40]}}
+    - {method: lisch, settings_from: 16, settings_dose: 10, doses: [25], samples: [16], grid: {mlem_iterations: [40, 51, 59]}}
+    - {method: mlem, settings_dose: 10, doses: [7.5], set: {iterations: 33}}
+    - {method: mlem, settings_dose: 10, doses: [25], set: {iterations: 59}}

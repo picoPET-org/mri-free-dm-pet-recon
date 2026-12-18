@@ -73,6 +73,36 @@ class GEDiscoveryMI2DProjector:
                                        y.astype(self.xp.float32))
         return self._blur(x)
 
+    # view subsets for OSEM (data simulation): as pyparallelproj's sinogram view subsetter
+    def set_view_subsets(self, num_subsets):
+        """Subset k holds views start_views[k]::num_subsets; start views alternate between the upper and the lower
+        half ([n // 2, 0, n // 2 + 1, 1, ...]), the order in which OSEM visits them."""
+        start_views = np.arange(num_subsets)
+        start_views[0::2] = np.arange(num_subsets)[num_subsets // 2:]
+        start_views[1::2] = np.arange(num_subsets)[:num_subsets // 2]
+        num_views = self.num_sides * self.num_lor_endpoints_per_side // 2
+        idx = np.arange(self.xstart.shape[0]).reshape(-1, num_views)  # (radial, view)
+        self.subset_indices = [self.xp.asarray(idx[:, s::num_subsets].ravel()) for s in start_views]
+        self._subset_xstart = [self.xstart[i] for i in self.subset_indices]
+        self._subset_xend = [self.xend[i] for i in self.subset_indices]
+
+    def forward_subset(self, x, s):
+        import parallelproj
+        x = self._blur(x)
+        y = parallelproj.joseph3d_fwd(self._subset_xstart[s], self._subset_xend[s], x.astype(self.xp.float32),
+                                      self.image_origin, self.voxel_size)
+        if self.multiplicative_corrections is not None:
+            y = y * self.multiplicative_corrections[self.subset_indices[s]]
+        return y
+
+    def adjoint_subset(self, y, s):
+        import parallelproj
+        if self.multiplicative_corrections is not None:
+            y = y * self.multiplicative_corrections[self.subset_indices[s]]
+        x = parallelproj.joseph3d_back(self._subset_xstart[s], self._subset_xend[s], self.image_shape,
+                                       self.image_origin, self.voxel_size, y.astype(self.xp.float32))
+        return self._blur(x)
+
 
 def get_projector(device="cuda"):
     """The projector on the GPU (CuPy), or on the CPU (NumPy, much slower) for device "cpu"."""

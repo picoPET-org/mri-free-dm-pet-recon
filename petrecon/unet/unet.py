@@ -1,6 +1,6 @@
-# Adapted from OpenAI's guided-diffusion (https://github.com/openai/guided-diffusion, MIT licence, see THIRD_PARTY.md),
-# by way of https://github.com/educating-dip/score_based_model_baselines: the output is divided by the marginal
-# standard deviation of the SDE when `marginal_prob_std` is given (a score network).
+# Adapted from OpenAI's guided-diffusion (https://github.com/openai/guided-diffusion, MIT licence; see the
+# Acknowledgements in README.md), by way of https://github.com/educating-dip/score_based_model_baselines: the output
+# is divided by the marginal standard deviation of the SDE when `marginal_prob_std` is given (a score network).
 from abc import abstractmethod
 
 import math

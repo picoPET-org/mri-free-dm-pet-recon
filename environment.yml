@@ -1,0 +1,24 @@
+# Package versions the paper's results were produced with (Linux, NVIDIA L40S, CUDA 13).
+#     conda env create -f environment.yml && conda activate petrecon
+# For another CUDA version, change cuda-version and the PyTorch wheel index together.
+name: petrecon
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - cuda-version=13
+  - parallelproj=1.10.2
+  - libparallelproj=1.10.2=cuda*
+  - cupy=14.1
+  - numpy=2.4
+  - scipy=1.16
+  - matplotlib-base=3.10
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu130
+      - torch==2.14.0
+      - nibabel==5.4.2
+      - scikit-image==0.26.0
+      - pyyaml==6.0.3
+      - tqdm==4.70.1
+      - pytest==9.1.1
